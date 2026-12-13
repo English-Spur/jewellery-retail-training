@@ -2462,6 +2462,9 @@
                 document.getElementById('booking-wa-link').href = `https://wa.me/${_WA_NUM}?text=${encodeURIComponent(msg)}`;
                 document.getElementById('booking-result').classList.remove('hidden');
                 copyToClipboard(msg);
+                if (typeof window._saveDiamondInquiry === 'function') {
+                    window._saveDiamondInquiry({ name, brand, city, teamSize: team, mode });
+                }
             });
 
             // Delegated click handler for dynamic content
@@ -2490,14 +2493,9 @@
                 const videoBtn = e.target.closest('[data-fb-video]');
                 if (videoBtn) {
                     const url = videoBtn.getAttribute('data-fb-video');
-                    const titleKey = videoBtn.getAttribute('data-video-title-key');
-                    const titleText = contentData[currentLang][titleKey] || 'Memories';
-                    document.getElementById('video-modal-title').textContent = titleText;
-                    document.getElementById('fb-video-fallback').href = url;
-                    document.getElementById('fb-video-frame').src = `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(url)}&show_text=false&t=0`;
-                    const vm = document.getElementById('video-modal');
-                    vm.classList.remove('hidden');
-                    vm.classList.add('flex');
+                    if (url) {
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                    }
                     return;
                 }
 
@@ -2564,7 +2562,8 @@
         });
     </script>
     <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, doc, getDoc, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         try {
             const firebaseConfig = {
                 apiKey: "AIzaSyCBI9HDUvqpJXQ_vzcTeLFRWClyZVienJY",
@@ -2575,7 +2574,54 @@
                 messagingSenderId: "1071370657110",
                 appId: "1:1071370657110:web:7014b955156b127173caf7"
             };
-            window._fbApp = initializeApp(firebaseConfig);
+            const app = initializeApp(firebaseConfig);
+            const fbDb = getFirestore(app);
+            window._fbApp = app;
+
+            window._saveDiamondInquiry = async (data) => {
+                try {
+                    await addDoc(collection(fbDb, "diamondInquiries"), {
+                        ...data,
+                        status: "Pending",
+                        createdAt: serverTimestamp()
+                    });
+                } catch (e) {}
+            };
+
+            (async () => {
+                try {
+                    const snap = await getDoc(doc(fbDb, "diamondPortal", "settings"));
+                    if (!snap.exists()) return;
+                    const cfg = snap.data();
+                    if (cfg.status === "maintenance") {
+                        const ov = document.getElementById("portal-lockdown-overlay");
+                        if (ov) {
+                            ov.classList.remove("hidden");
+                            ov.classList.add("flex");
+                            document.body.style.overflow = "hidden";
+                        }
+                    }
+                    if (typeof contentData !== "undefined") {
+                        if (cfg.navTitleBn) contentData.bn.navTitle = cfg.navTitleBn;
+                        if (cfg.navTitleEn) contentData.en.navTitle = cfg.navTitleEn;
+                        if (cfg.heroTitleBn) contentData.bn.heroTitle = cfg.heroTitleBn;
+                        if (cfg.heroTitleEn) contentData.en.heroTitle = cfg.heroTitleEn;
+                        if (cfg.heroDescBn) contentData.bn.heroDesc = cfg.heroDescBn;
+                        if (cfg.heroDescEn) contentData.en.heroDesc = cfg.heroDescEn;
+                        if (cfg.reel1Title) contentData.bn.reel1Title = cfg.reel1Title;
+                        if (cfg.reel2Title) contentData.bn.reel2Title = cfg.reel2Title;
+                    }
+                    const reelBtns = document.querySelectorAll('[data-fb-video]');
+                    if (reelBtns[0] && cfg.reel1Url) reelBtns[0].setAttribute("data-fb-video", cfg.reel1Url);
+                    if (reelBtns[1] && cfg.reel2Url) reelBtns[1].setAttribute("data-fb-video", cfg.reel2Url);
+                    if (cfg.portfolioUrl) {
+                        document.querySelectorAll('a[href*="sovan-portfolio"]').forEach(a => {
+                            a.href = cfg.portfolioUrl;
+                        });
+                    }
+                    if (typeof syncAllUI === "function") syncAllUI();
+                } catch (e) {}
+            })();
         } catch (e) {}
     </script>
 </body>
